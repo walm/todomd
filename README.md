@@ -46,11 +46,16 @@ leaves the old one in place if anything fails. If todomd lives somewhere you
 can't write, it says so rather than half-upgrading. (Re-running the install
 script above works too, and is the right move for a source build.)
 
-todomd mentions a newer release **only where a human is looking**: in the TUI
-footer and at the end of `todomd --help` (on stderr, so `--help` output itself
-is unchanged). No other command ever prints it, so scripts and agents are
-unaffected. The check runs at most once a day, in the background, from a
-cached answer — and `TODOMD_NO_UPDATE_CHECK=1` turns it off entirely.
+todomd mentions a newer release to people in the TUI footer and at the end of
+`todomd --help` (on stderr, so `--help` output itself is unchanged), and to
+agents as an [`update_available` event](#-change-tracking-for-agents) in
+`watch --json` and `changes --json`. Other output is unaffected, and nothing
+upgrades by itself. The check runs at most once a day, in the background, from
+a cached answer — and `TODOMD_NO_UPDATE_CHECK=1` turns it off entirely.
+
+After `todomd upgrade`, if an installed agent skill (in the current folder,
+the board's folder or your home) differs from the new version's, it says how
+to refresh it. `--force` replaces the file, including any edits of yours.
 
 ## 🚀 Quick start
 
@@ -156,6 +161,14 @@ Events: `task_added` (includes the full task as `detail`), `task_deleted`,
 `task_moved` (`from`/`to`), `task_updated` (`fields` with old/new per
 changed field — renames stay the same task, identity is the ID),
 `comment_added` (the comment). Reorders within a board are not reported.
+
+With `--json`, `changes` and `watch` also report a newer todomd release, at
+most once a day per machine, as one more event, about no card:
+`{"type":"update_available","current":"v0.24.0","latest":"v0.25.0"}`. The
+lookup runs in a separate background process, so it never delays output; the
+event appears in the first output after the answer is cached. It doesn't end a
+wait, so it can come with `"timed_out": true`. Release builds only.
+
 **`@mentions`.** A comment can address people with `@handle` (lowercase
 letters, digits and inner hyphens, up to 39 characters; at the start of the
 text or after whitespace, `(`, `[`, `"` or `'`; case-insensitive; not in

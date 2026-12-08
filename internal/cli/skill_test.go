@@ -24,6 +24,7 @@ func TestSkillPrints(t *testing.T) {
 		"todomd react 3f2a 2 👀 --author agent --as agent --match", "If the user's rules allow it", "fields.reactions", "only when it is on a\ncomment you wrote",
 		"todomd assign 3f2a me --as agent", "--ignore-assigned-to-others agent", "--assignee me --as agent",
 		"there is no default rule about it",
+		"todomd upgrade --check", "don't upgrade yourself", "update_available",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("skill lacks %q", want)

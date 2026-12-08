@@ -4,6 +4,20 @@ All notable changes to todomd are documented here. The project follows
 [semver](https://semver.org); while on 0.x, minor versions may include
 breaking changes to the file format or CLI (they will be called out).
 
+## Unreleased
+
+### Added
+
+- **Agents hear about new versions.** `todomd watch --json` and
+  `todomd changes --json` add an `update_available` event (`current`,
+  `latest`), at most once a day per machine. The release lookup runs in the
+  background and never delays output; `TODOMD_NO_UPDATE_CHECK=1` turns it
+  off. Nothing upgrades by itself.
+- The agent skill says to run `todomd upgrade --check` about once a day, and
+  to tell you rather than upgrade.
+- After `todomd upgrade`, a line says how to refresh an installed skill that
+  differs from the new version's (from the next upgrade on).
+
 ## v0.24.0 — 2026-11-24
 
 ### Changed

@@ -287,8 +287,8 @@ func newRoot() *cobra.Command {
 	// Mention a newer release at the end of --help. It goes to stderr so the
 	// help text on stdout stays byte-identical for anything parsing it, and it
 	// reads the cached answer only — never the network — so help stays instant.
-	// Nothing else on the CLI ever prints this: agents drive the other
-	// commands, and their output is theirs alone.
+	// No other command prints this line: agents drive them, and hear of a
+	// release as an update_available event instead (see updatecheck.go).
 	defaultHelp := root.HelpFunc()
 	root.SetHelpFunc(func(c *cobra.Command, args []string) {
 		defaultHelp(c, args)

@@ -14,6 +14,12 @@ and records which writes are yours. Every command takes `--json`.
 You need a name for yourself on the board: `agent`, unless the user gave
 you another. Below it is `agent`; use your name wherever `agent` appears.
 
+## New versions
+
+About once a day, run `todomd upgrade --check`. If a newer version exists,
+tell the user; don't upgrade yourself. Pass on an `update_available` event
+from `watch` or `changes` the same way.
+
 ## Read the board
 
 ```sh
@@ -168,6 +174,9 @@ todomd watch --as agent --json             # blocks until something changes, pri
   `comment_added`, `task_deleted`), `task` (the ID), `title`, `board`, and
   `from`/`to`, `fields` or `comment` as fits. `task_added` carries the whole
   card as `detail`. Run `todomd show <id> --json` for the full card.
+- `update_available` is about no card: it has only `current` and `latest`
+  (todomd versions) and can come with `"timed_out": true`. See "New
+  versions" above.
 - A comment's `mentions` lists the `@handles` in its text (lowercase; `[]`
   for none); a `comment_added` event repeats them as `mentions`. See
   "Comments for other people" below.

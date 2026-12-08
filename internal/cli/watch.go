@@ -307,6 +307,11 @@ on a comment of yours: written by --author, or by the --as name. The first
 run starts the cursor at the synced file and then waits for what changes
 next; read the board with 'todomd list'.
 
+With --json, a newer todomd release is reported too, at most once a day per
+machine, as an update_available event (current, latest). It doesn't end the
+wait: it comes with the next output, even a timed-out one.
+TODOMD_NO_UPDATE_CHECK=1 turns it off.
+
 --filter '<query>' (or --tag, --assignee) reports only the cards you care
 about, so an agent isn't woken for the rest. See 'todomd changes --help' for
 the syntax. --save remembers it for this --as name.
@@ -352,6 +357,9 @@ too old.`,
 				return err
 			}
 			look := cursorLook(s, cpath, ignoreAuthors, notForMe, notMyCards, myNames(as, authors), q)
+			if flagJSON {
+				startUpdateCheck(resolveVersion())
+			}
 
 			primed, err := bs.round(ctx)
 			if err != nil {
@@ -410,7 +418,7 @@ too old.`,
 
 			if flagJSON {
 				out := watchJSON{
-					changesJSON: changesJSON{File: s.Path, Cursor: as, Filter: q.String(), Initialized: !ok, Events: eventsJSON(evs), TimedOut: timedOut},
+					changesJSON: changesJSON{File: s.Path, Cursor: as, Filter: q.String(), Initialized: !ok, Events: withUpdateEvent(eventsJSON(evs)), TimedOut: timedOut},
 					Sync:        bs.state(),
 				}
 				return printJSON(out)
