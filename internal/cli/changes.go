@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -37,6 +38,21 @@ type eventJSON struct {
 	Comment  *commentJSON         `json:"comment,omitempty"`
 	Mentions []string             `json:"mentions,omitempty"` // comment_added with @mentions
 	Detail   *taskJSON            `json:"detail,omitempty"`   // full task, task_added only
+	Current  string               `json:"-"`                  // update_available only
+	Latest   string               `json:"-"`                  // update_available only
+}
+
+// MarshalJSON gives update_available, which is about no card, its own shape.
+func (e eventJSON) MarshalJSON() ([]byte, error) {
+	if e.Type == changes.UpdateAvailable {
+		return json.Marshal(struct {
+			Type    string `json:"type"`
+			Current string `json:"current"`
+			Latest  string `json:"latest"`
+		}{e.Type, e.Current, e.Latest})
+	}
+	type card eventJSON
+	return json.Marshal(card(e))
 }
 
 type changesJSON struct {
@@ -96,6 +112,10 @@ A change to reactions alone is reported only when it is on a comment of
 yours: written by --author, or by the --as name. Reading advances the cursor unless --peek is given. The first call
 initializes the cursor and reports no events.
 
+With --json, a newer todomd release is also reported, at most once a day per
+machine, as {"type":"update_available","current":"vX","latest":"vY"} in
+events. TODOMD_NO_UPDATE_CHECK=1 turns that off.
+
 --wait blocks until there is something to report (or --timeout passes), for
 an agent waiting on a human's reply. If the file is linked to todomd.online
 and no watcher is running, it syncs while it waits, so online edits count;
@@ -131,6 +151,9 @@ your own writes go up and nothing online is missed.`,
 				return err
 			}
 			look := cursorLook(s, cpath, ignoreAuthors, notForMe, notMyCards, myNames(as, authors), q)
+			if flagJSON {
+				startUpdateCheck(resolveVersion())
+			}
 
 			prev, ok, err := changes.LoadCursor(cpath)
 			if err != nil {
@@ -148,7 +171,7 @@ your own writes go up and nothing online is missed.`,
 				}
 				if !wait {
 					if flagJSON {
-						return printJSON(changesJSON{File: s.Path, Cursor: as, Filter: q.String(), Initialized: true, Events: []eventJSON{}})
+						return printJSON(changesJSON{File: s.Path, Cursor: as, Filter: q.String(), Initialized: true, Events: withUpdateEvent([]eventJSON{})})
 					}
 					fmt.Printf("cursor %q initialized; future calls report changes from now\n", as)
 					return nil
@@ -168,7 +191,7 @@ your own writes go up and nothing online is missed.`,
 			}
 
 			if flagJSON {
-				return printJSON(changesJSON{File: s.Path, Cursor: as, Filter: q.String(), Initialized: !ok, Events: eventsJSON(evs), TimedOut: timedOut})
+				return printJSON(changesJSON{File: s.Path, Cursor: as, Filter: q.String(), Initialized: !ok, Events: withUpdateEvent(eventsJSON(evs)), TimedOut: timedOut})
 			}
 			return printEvents(evs, timedOut)
 		},

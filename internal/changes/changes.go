@@ -22,6 +22,10 @@ const (
 	TaskMoved    = "task_moved"
 	TaskUpdated  = "task_updated"
 	CommentAdded = "comment_added"
+
+	// UpdateAvailable is not about the file: `changes --json` and `watch
+	// --json` add it when a newer todomd release exists. Diff never returns it.
+	UpdateAvailable = "update_available"
 )
 
 // FieldChange is an old/new pair for one changed task field.

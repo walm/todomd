@@ -12,7 +12,7 @@ import (
 )
 
 func newUpgrade() *cobra.Command {
-	var checkOnly, force bool
+	var checkOnly, force, refreshCache bool
 	cmd := &cobra.Command{
 		Use:   "upgrade",
 		Short: "Upgrade todomd to the latest release",
@@ -23,6 +23,10 @@ binary with it, verifying the published sha256 checksum first.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			current := resolveVersion()
+			if refreshCache {
+				refreshUpdateCache(cmd.Context(), selfupdate.NewClient(), current)
+				return nil
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)
 			defer cancel()
 
@@ -81,11 +85,23 @@ binary with it, verifying the published sha256 checksum first.
 			if err := selfupdate.Replace(bin, exe); err != nil {
 				return err
 			}
-			return report(true, exe)
+			if err := report(true, exe); err != nil {
+				return err
+			}
+			// stderr with --json, so stdout stays one JSON value.
+			out := os.Stdout
+			if flagJSON {
+				out = os.Stderr
+			}
+			printSkillHint(out, exe)
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&checkOnly, "check", false, "report the latest release without installing it")
 	cmd.Flags().BoolVar(&force, "force", false, "install even when already up to date or running a source build")
+	// What startUpdateCheck runs in the background.
+	cmd.Flags().BoolVar(&refreshCache, refreshCacheFlag, false, "refresh the cached release check and exit")
+	_ = cmd.Flags().MarkHidden(refreshCacheFlag)
 	jsonFlag(cmd)
 	return cmd
 }
