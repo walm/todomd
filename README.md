@@ -122,6 +122,8 @@ todomd move 3f2a --to "In Progress" --pos 1
 todomd done 3f2a
 todomd comment 3f2a --author ai "Tried X, going with Y."
 todomd comment 3f2a --author ai "Merge?" --suggest GO --suggest "push and merge"   # reply buttons on the web
+todomd comment 3f2a --edit last --author ai --match "tried x" -- "Tried X, going with Z."   # change your own comment
+todomd comment 3f2a --edit 2 --author ai --delete   # or remove it
 todomd delete 3f2a --yes
 todomd split 3f2a "Part one" "Part two"   # new cards linked "split from 3f2a"
 todomd links add 9e41 blocks 3f2a     # also blocked-by, related, duplicate-of, …
@@ -288,6 +290,14 @@ it waits, but only `watch` syncs before and after.
   `"assignee": "anna"` or `null`; `list` and the TUI show `@anna`. todomd
   never acts on assignees by itself, and the agent skill has no default
   rule about them: tell your agent if it should (see Agents).
+- **Editing comments**: `todomd comment <id> --edit <n|last> --author <name>
+  -- "new text"` replaces the text of a comment, `--delete` in place of the
+  text removes it. Only your own: the comment's author must be exactly
+  `--author`. Name it by its number in `show`, or `last`, and add `--match
+  <text>` to make sure it's the one you mean. The date and reactions stay;
+  a `--suggest` line is part of the text, so pass `--suggest` again to keep
+  it. `TODO.md` doesn't mark a comment as edited; todomd.online works that
+  out when the edit syncs, and shows it there.
 - **Reactions** on comments: any emoji, by any number of people. `todomd
   react <id> <comment> <emoji> --author <name>` adds yours (`--remove`
   takes it back); name the comment by its number in `show`, or `last`, and

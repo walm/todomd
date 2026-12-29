@@ -44,6 +44,10 @@ type Event struct {
 	To      string // TaskMoved only
 	Fields  map[string]FieldChange
 	Comment *task.Comment // CommentAdded only
+
+	// oldComments are the card's comments before, when Fields has
+	// "comments"; Apply needs them to replay just that edit.
+	oldComments []task.Comment
 }
 
 type loc struct {
@@ -176,6 +180,7 @@ func Diff(old, cur *task.File) []Event {
 				events = append(events, Event{Type: TaskMoved, Task: t, Board: b.Name, From: o.b, To: b.Name})
 			}
 			fields := map[string]FieldChange{}
+			var oldComments []task.Comment // set with fields["comments"]
 			if o.t.Title != t.Title {
 				fields["title"] = FieldChange{o.t.Title, t.Title}
 			}
@@ -215,9 +220,10 @@ func Diff(old, cur *task.File) []Event {
 				// Comments were edited or removed mid-list; report counts and
 				// let the consumer `show` the task for detail.
 				fields["comments"] = FieldChange{len(o.t.Comments), len(t.Comments)}
+				oldComments = o.t.Comments
 			}
 			if len(fields) > 0 {
-				events = append(events, Event{Type: TaskUpdated, Task: t, Board: b.Name, Fields: fields})
+				events = append(events, Event{Type: TaskUpdated, Task: t, Board: b.Name, Fields: fields, oldComments: oldComments})
 			}
 		}
 	}
@@ -318,6 +324,54 @@ func boardByName(f *task.File, name string) *task.Board {
 	return b
 }
 
+// applyCommentEdits makes in snap the edits and deletions that turned old
+// into cur. Whatever else differs between snap and old (a comment or a
+// reaction someone else added that snap's reader hasn't seen) stays
+// different, so it is still reported. An edited comment snap doesn't have
+// is left out for the same reason.
+func applyCommentEdits(snap, old, cur []task.Comment) []task.Comment {
+	p := 0
+	for p < len(old) && p < len(cur) && task.SameComment(old[p], cur[p]) {
+		p++
+	}
+	s := 0
+	for s < len(old)-p && s < len(cur)-p && task.SameComment(old[len(old)-1-s], cur[len(cur)-1-s]) {
+		s++
+	}
+	was, now := old[p:len(old)-s], cur[p:len(cur)-s]
+	out := task.CloneComments(snap)
+	next := p // where the next comment goes that replaces none
+	gone := 0
+	for k, c := range was {
+		at := -1
+		for i := range out {
+			if sameText(out[i], c) && (at < 0 || abs(i-(p+k-gone)) < abs(at-(p+k-gone))) {
+				at = i
+			}
+		}
+		switch {
+		case at < 0:
+		case k < len(now):
+			n := task.CloneComments(now[k : k+1])[0]
+			if task.SameReactions(c.Reactions, n.Reactions) {
+				n.Reactions = out[at].Reactions
+			}
+			out[at] = n
+			next = at + 1
+		default:
+			out = slices.Delete(out, at, at+1)
+			gone++
+			next = at
+		}
+	}
+	if len(now) > len(was) {
+		out = slices.Insert(out, min(next, len(out)), task.CloneComments(now[len(was):])...)
+	}
+	return out
+}
+
+func abs(n int) int { return max(n, -n) }
+
 // Apply replays events onto f. A writer uses this to fold *its own* delta into
 // its own cursor snapshot, so `changes` stops reporting the writer's own
 // mutations back to it. Only the fields named by each event are touched, so
@@ -377,7 +431,7 @@ func Apply(f *task.File, events []Event) {
 						t.Due = &d
 					}
 				case "comments":
-					t.Comments = task.CloneComments(e.Task.Comments)
+					t.Comments = applyCommentEdits(t.Comments, e.oldComments, e.Task.Comments)
 				case "reactions":
 					for i := range t.Comments {
 						if i < len(e.Task.Comments) && sameText(t.Comments[i], e.Task.Comments[i]) {

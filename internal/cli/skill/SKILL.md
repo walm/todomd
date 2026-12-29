@@ -58,6 +58,21 @@ MD
 )"
 ```
 
+To fix a comment you posted, edit it in place, or delete it:
+
+```sh
+todomd comment 3f2a --edit last --author agent --as agent --match "tests pass" -- "Tests pass on CI too."
+todomd comment 3f2a --edit 2 --author agent --as agent --match "tests pass" --delete
+```
+
+Name the comment by its number in `todomd show 3f2a` (or `last`), and pass
+`--match` with a few words of its current text, so a comment added
+meanwhile can't make you hit the wrong one. The new text replaces all of the
+old, so repeat `--suggest` if it had replies to offer; the date and
+reactions stay. Only comments written as your `--author` name can be
+changed. An edit doesn't show up as a new comment, so when there is
+news, post a new one.
+
 ## Link cards
 
 When a card is too big, split it instead of listing new card IDs in a

@@ -725,20 +725,75 @@ func newDone() *cobra.Command {
 }
 
 func newComment() *cobra.Command {
-	var author string
+	var author, edit, match string
 	var suggestions []string
+	var del bool
 	cmd := &cobra.Command{
-		Use:   "comment <id> <text>",
-		Short: "Add a comment to a task",
-		Args:  cobra.ExactArgs(2),
+		Use:   "comment <id> [<text>]",
+		Short: "Add a comment to a task, or edit or delete your own",
+		Long: `Adds a comment to a card. With --edit it changes a comment you wrote
+instead: <text> replaces its whole text, any --suggest line included, and
+its date and reactions stay. With --edit and --delete it removes the
+comment.
+
+Name the comment by its number as 'todomd show' prints it, or "last".
+--match makes sure it is the comment you mean: its text must contain that
+text (case and spacing aside), or nothing changes. Only a comment whose
+author is exactly --author can be edited or deleted.`,
+		Example: `  todomd comment 3f2a "Tests pass." --author agent
+  todomd comment 3f2a --edit last --author agent --match "tests pass" -- "Tests pass on CI too."
+  todomd comment 3f2a --edit 2 --author agent --delete`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			editing := cmd.Flags().Changed("edit")
+			switch {
+			case del && !editing:
+				return errors.New("--delete needs --edit <n|last> to say which comment")
+			case cmd.Flags().Changed("match") && !editing:
+				return errors.New("--match only goes with --edit")
+			case del && (len(args) > 1 || len(suggestions) > 0):
+				return errors.New("--delete takes no new text or --suggest")
+			case del:
+				return cobra.ExactArgs(1)(cmd, args)
+			case editing && len(args) == 1:
+				return errors.New("--edit needs the comment's new text (or --delete to remove it)")
+			}
+			return cobra.ExactArgs(2)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var k int
+			if del {
+				return mutate(func(f *task.File) (*task.Task, error) {
+					t, i, err := store.DeleteComment(f, args[0], edit, match, author)
+					k = i
+					return t, err
+				}, func(t *task.Task, b string) string {
+					return fmt.Sprintf("deleted comment %d on %s: %s", k+1, t.ID, t.Title)
+				})
+			}
 			text := args[1]
+			editing := cmd.Flags().Changed("edit")
+			if editing && strings.TrimSpace(text) == "" {
+				return errors.New("--edit needs the comment's new text (or --delete to remove it)")
+			}
 			if len(suggestions) > 0 {
 				line, err := suggest.Line(suggestions)
 				if err != nil {
 					return err
 				}
 				text = strings.TrimRight(text, " \t\r\n") + "\n" + line
+			}
+			if editing {
+				var changed bool
+				return mutate(func(f *task.File) (*task.Task, error) {
+					t, i, ch, err := store.EditComment(f, args[0], edit, match, author, text)
+					k, changed = i, ch
+					return t, err
+				}, func(t *task.Task, b string) string {
+					if !changed {
+						return fmt.Sprintf("comment %d on %s already says that: %s", k+1, t.ID, t.Title)
+					}
+					return fmt.Sprintf("edited comment %d on %s: %s", k+1, t.ID, t.Title)
+				})
 			}
 			return mutate(func(f *task.File) (*task.Task, error) {
 				return store.AddComment(f, args[0], author, text)
@@ -748,6 +803,9 @@ func newComment() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&author, "author", "", "comment author (e.g. ai, or a name)")
+	cmd.Flags().StringVar(&edit, "edit", "", "change your own comment instead: its number in 'show', or last")
+	cmd.Flags().BoolVar(&del, "delete", false, "with --edit, delete that comment")
+	cmd.Flags().StringVar(&match, "match", "", "with --edit, only if the comment's text contains this")
 	cmd.Flags().StringArrayVar(&suggestions, "suggest", nil, "suggested reply, shown as a button on the web (repeatable, max 4, each up to 40 characters)")
 	cmd.MarkFlagRequired("author")
 	asFlag(cmd)
