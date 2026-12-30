@@ -7,6 +7,7 @@ import (
 
 	"github.com/walm/todomd/internal/markdown"
 	"github.com/walm/todomd/internal/ops"
+	"github.com/walm/todomd/internal/store"
 	"github.com/walm/todomd/internal/task"
 	"github.com/walm/todomd/internal/todogen"
 )
@@ -61,6 +62,38 @@ func TestDeltaReactions(t *testing.T) {
 		})
 	}
 	writeOpsGolden(t, "../../testdata/reactions/ops.json", golden)
+}
+
+// What `todomd comment --edit` and `--delete` send.
+func TestDeltaCommentEditAndDelete(t *testing.T) {
+	base := doc(t, reactionsDoc)
+	for _, c := range []struct {
+		name string
+		edit func(f *task.File)
+		want string
+	}{
+		{"edited comment keeps its reactions", func(f *task.File) {
+			if _, _, _, err := store.EditComment(f, "aaaa", "1", "can you", "anna", "Can you look today?"); err != nil {
+				t.Fatal(err)
+			}
+		}, `[{"op":"comment.set","task":"aaaa","comments":[{"author":"anna","date":"2026-11-12","text":"Can you look today?","reactions":[{"emoji":"👍","by":["walm"]}]},{"author":"agent","date":"2026-11-12","text":"On it."}]}]`},
+		{"reacted comment deleted", func(f *task.File) {
+			if _, _, err := store.DeleteComment(f, "aaaa", "1", "", "anna"); err != nil {
+				t.Fatal(err)
+			}
+		}, `[{"op":"comment.set","task":"aaaa","comments":[{"author":"agent","date":"2026-11-12","text":"On it."}]}]`},
+		{"last comment deleted", func(f *task.File) {
+			if _, _, err := store.DeleteComment(f, "aaaa", "last", "", "agent"); err != nil {
+				t.Fatal(err)
+			}
+		}, `[{"op":"comment.set","task":"aaaa","comments":[{"author":"anna","date":"2026-11-12","text":"Can you look?","reactions":[{"emoji":"👍","by":["walm"]}]}]}]`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := roundTrip(t, base, edit(t, base, c.edit)); got != c.want {
+				t.Errorf("got  %s\nwant %s", got, c.want)
+			}
+		})
+	}
 }
 
 func TestDecodeReactions(t *testing.T) {

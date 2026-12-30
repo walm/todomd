@@ -4,6 +4,22 @@ All notable changes to todomd are documented here. The project follows
 [semver](https://semver.org); while on 0.x, minor versions may include
 breaking changes to the file format or CLI (they will be called out).
 
+## Unreleased
+
+### Added
+
+- **Edit and delete your own comments.** `todomd comment <id> --edit <n|last>
+  --author <name> -- "new text"` replaces a comment's text and keeps its date
+  and reactions; `--delete` in place of the text removes the comment. Only a
+  comment whose author is exactly `--author` can be changed, and `--match
+  <text>` refuses unless the comment contains that text, as in `react`.
+  `--suggest` and `--as` work as usual. The agent skill describes it.
+
+### Fixed
+
+- A comment edited with `--as <name>` no longer hides comments and reactions
+  by others on the same card that `changes --as <name>` hadn't reported yet.
+
 ## v0.25.0 — 2026-12-08
 
 ### Added

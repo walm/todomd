@@ -385,3 +385,34 @@ func TestDiffAndApplyStart(t *testing.T) {
 		t.Error("Apply didn't fold the start changes")
 	}
 }
+
+// Replaying a comment edit or deletion onto a snapshot that lags behind
+// leaves what others did in between to be reported.
+func TestApplyCommentEditKeepsOthersChanges(t *testing.T) {
+	c := func(text string, by ...string) task.Comment {
+		x := task.Comment{Author: "a", Date: task.Date{Year: 2026, Month: 11, Day: 13}, Text: text}
+		if len(by) > 0 {
+			x.Reactions = []task.Reaction{{Emoji: "👍", By: by}}
+		}
+		return x
+	}
+	for _, x := range []struct {
+		name                 string
+		snap, old, cur, want []task.Comment
+	}{
+		{"edit", []task.Comment{c("1"), c("2")}, []task.Comment{c("1"), c("2"), c("new")}, []task.Comment{c("1"), c("2!"), c("new")}, []task.Comment{c("1"), c("2!")}},
+		{"delete", []task.Comment{c("1"), c("2")}, []task.Comment{c("1"), c("2"), c("new")}, []task.Comment{c("2"), c("new")}, []task.Comment{c("2")}},
+		{"unseen reaction on the edited one", []task.Comment{c("1")}, []task.Comment{c("1", "walm")}, []task.Comment{c("1!", "walm")}, []task.Comment{c("1!")}},
+		{"edited one not seen yet", []task.Comment{c("1")}, []task.Comment{c("1"), c("2")}, []task.Comment{c("1"), c("2!")}, []task.Comment{c("1")}},
+		{"second of two alike", []task.Comment{c("1"), c("1")}, []task.Comment{c("1"), c("1"), c("new")}, []task.Comment{c("1"), c("1!"), c("new")}, []task.Comment{c("1"), c("1!")}},
+	} {
+		on := func(cs []task.Comment) *task.File {
+			return file(board("B", &task.Task{ID: "aaaa", Title: "x", Comments: task.CloneComments(cs)}))
+		}
+		snap := on(x.snap)
+		Apply(snap, Diff(on(x.old), on(x.cur)))
+		if got := snap.Boards[0].Tasks[0].Comments; !task.SameComments(got, x.want) {
+			t.Errorf("%s: got %+v, want %+v", x.name, got, x.want)
+		}
+	}
+}

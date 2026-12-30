@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -637,6 +638,60 @@ func TestReactionsSyncAsOps(t *testing.T) {
 	if !strings.Contains(e.srv.Head(e.s.Link.ProjectID), "Look?\n  <!-- reactions: 👍 walm -->\n") {
 		t.Errorf("head:\n%s", e.srv.Head(e.s.Link.ProjectID))
 	}
+}
+
+// `todomd comment --edit` and `--delete` sync as a comment.set, and merge
+// with a comment someone else added online meanwhile.
+func TestCommentEditAndDeleteSyncAsOps(t *testing.T) {
+	e := setup(t, startDoc)
+	id := e.local().Boards[0].Tasks[0].ID
+	date := task.Date{Year: 2026, Month: 11, Day: 12}
+	e.mutate(func(f *task.File) error {
+		x := find(f, id)
+		x.Comments = []task.Comment{
+			{Author: "anna", Date: date, Text: "Look?"},
+			{Author: "agent", Date: date, Text: "Tests pass.", Reactions: []task.Reaction{{Emoji: "👍", By: []string{"anna"}}}},
+		}
+		return nil
+	})
+	e.create()
+	online := func(text string) {
+		e.srv.Edit(e.s.Link.ProjectID, func(f *task.File) {
+			x := find(f, id)
+			x.Comments = append(x.Comments, task.Comment{Author: "anna", Date: date, Text: text})
+		})
+	}
+	pushed := func(want ...string) {
+		t.Helper()
+		e.round()
+		calls := e.srv.Calls()
+		last := calls[len(calls)-1]
+		if last.Form != "ops" || !strings.Contains(fmt.Sprint(last.Raw["ops"]), "comment.set") {
+			t.Errorf("sent %s form: %v", last.Form, last.Raw["ops"])
+		}
+		e.sameAsHead()
+		var got []string
+		for _, c := range find(e.head(), id).Comments {
+			got = append(got, fmt.Sprintf("%s %s %s %v", c.Author, c.Date, c.Text, c.Reactions))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("head's comments:\n%q\nwant\n%q", got, want)
+		}
+	}
+
+	e.mutate(func(f *task.File) error {
+		_, _, _, err := store.EditComment(f, id, "last", "tests pass", "agent", "Tests pass on CI too.")
+		return err
+	})
+	online("Nice.")
+	pushed("anna 2026-11-12 Look? []", "agent 2026-11-12 Tests pass on CI too. [{👍 [anna]}]", "anna 2026-11-12 Nice. []")
+
+	e.mutate(func(f *task.File) error {
+		_, _, err := store.DeleteComment(f, id, "2", "", "agent")
+		return err
+	})
+	online("Ship it.")
+	pushed("anna 2026-11-12 Look? []", "anna 2026-11-12 Nice. []", "anna 2026-11-12 Ship it. []")
 }
 
 // A server on format 3 can't read reactions in ops, and holds a reactions
